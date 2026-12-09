@@ -20,6 +20,7 @@ local T               = require("ffi/util").template
 local GenProgress           = require("gen_progress")
 local ScreenBase            = require("screen_base")
 local MenuHelper            = require("menu_helper")
+local BoardZoom             = require("board_zoom")
 local BattleshipBoard       = lrequire("board")
 local BattleshipBoardWidget = lrequire("board_widget")
 
@@ -116,13 +117,26 @@ function BattleshipScreen:buildLayout()
     local padding     = Size.padding.large
     local frame_extra = 2 * (padding + Size.border.window)
     local budget_w, budget_h = self:getBoardBudget(title_bar, controls)
-    self.board_widget = BattleshipBoardWidget:new{
-        board      = self.board,
-        max_width  = budget_w - frame_extra,
-        max_height = budget_h - frame_extra,
-        cellTapCallback  = function(r, c) self:onCellTap(r, c) end,
-        cellHoldCallback = function(r, c) self:onCellHold(r, c) end,
-    }
+    local function makeWidget(scale)
+        return BattleshipBoardWidget:new{
+            board      = self.board,
+            max_width  = math.floor((budget_w - frame_extra) * scale),
+            max_height = math.floor((budget_h - frame_extra) * scale),
+            cellTapCallback  = function(r, c) self:onCellTap(r, c) end,
+            cellHoldCallback = function(r, c) self:onCellHold(r, c) end,
+        }
+    end
+    self.board_widget = makeWidget(1)
+    -- 10×10 in landscape has cells under 7 mm. The row clues (left) and the
+    -- column clues (bottom) stay in view.
+    BoardZoom.attach(self, self.board_widget, {
+        cell   = self.board_widget.cell,
+        build  = makeWidget,
+        frozen = function(big) return big.clue_w, 0, 0, big.clue_w end,
+        locate = function(big, r, c)
+            return big.clue_w + (c - 1) * big.cell, (r - 1) * big.cell, big.cell, big.cell
+        end,
+    })
 
     local board_frame = FrameContainer:new{
         padding = padding,
@@ -148,7 +162,7 @@ end
 function BattleshipScreen:onCellTap(r, c)
     -- Tap: cycle unknown→ship→water
     self.board:cycleCell(r, c)
-    self.board_widget:refresh()
+    self.board_widget:refresh(self)
     self:updateStatus()
     self.plugin:saveState(self.board:serialize())
 end
@@ -156,27 +170,27 @@ end
 function BattleshipScreen:onCellHold(r, c)
     -- Hold: mark as water
     self.board:setMark(r, c, BattleshipBoard.MARK_WATER)
-    self.board_widget:refresh()
+    self.board_widget:refresh(self)
     self:updateStatus()
     self.plugin:saveState(self.board:serialize())
 end
 
 function BattleshipScreen:onUndo()
     self.board:undoMove()
-    self.board_widget:refresh()
+    self.board_widget:refresh(self)
     self:updateStatus()
     self.plugin:saveState(self.board:serialize())
 end
 
 function BattleshipScreen:onCheck()
     self.board:check()
-    self.board_widget:refresh()
+    self.board_widget:refresh(self)
     self:updateStatus()
 end
 
 function BattleshipScreen:onReveal()
     self.board:reveal()
-    self.board_widget:refresh()
+    self.board_widget:refresh(self)
     self:updateStatus(_("Solution revealed."))
     self.plugin:saveState(self.board:serialize())
 end
@@ -249,7 +263,7 @@ function BattleshipScreen:updateStatus(msg)
             T(_("Ships: %1/%2"), ships, total_ship_cells))
     end
     ScreenBase.updateStatus(self, status)
-    if self.fleet_widget then self.fleet_widget:refresh() end
+    if self.fleet_widget then self.fleet_widget:refresh(self) end
     -- Every mark, undo, hint and reveal ends here.
     self:refreshActionBar()
 end

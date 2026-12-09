@@ -127,8 +127,10 @@ function BattleshipBoardWidget:onCellHold(_, ges)
     return true
 end
 
-function BattleshipBoardWidget:refresh()
-    UIManager:setDirty(self, function()
+-- `parent` is the screen: UIManager repaints top-level widgets only, so
+-- marking the board itself dirty would refresh the old pixels.
+function BattleshipBoardWidget:refresh(parent)
+    UIManager:setDirty(parent or self, function()
         return "ui", self.paint_rect or self.dimen
     end)
 end
@@ -139,7 +141,9 @@ function BattleshipBoardWidget:paintTo(bb, x, y)
     local n     = board.n
     local cell  = self.cell
     local cw    = self.clue_w
-    local thin  = 1
+    -- Display setting: thick grid lines (game_display.lua, loaded by the screen).
+    local lw    = require("game_display").lineWidth
+    local thin  = lw(1)
 
     bb:paintRect(x, y, self.w, self.h, C_BG)
 
@@ -185,7 +189,7 @@ function BattleshipBoardWidget:paintTo(bb, x, y)
         drawLine(bb, gx + i*cell, gy,       thin, gh, C_GRID)
         drawLine(bb, gx,           gy + i*cell, gw, thin, C_GRID)
     end
-    local bw = math.max(2, thin)
+    local bw = lw(2)
     drawLine(bb, gx,          gy,          gw, bw, C_FG)
     drawLine(bb, gx,          gy + gh - bw, gw, bw, C_FG)
     drawLine(bb, gx,          gy,          bw, gh, C_FG)
@@ -270,8 +274,10 @@ function FleetWidget:getSize()
     return Geom:new{ w = self.w, h = self.h }
 end
 
-function FleetWidget:refresh()
-    UIManager:setDirty(self, function()
+-- `parent` is the screen: UIManager repaints top-level widgets only, so
+-- marking the board itself dirty would refresh the old pixels.
+function FleetWidget:refresh(parent)
+    UIManager:setDirty(parent or self, function()
         return "ui", self.paint_rect or self.dimen
     end)
 end
@@ -286,6 +292,7 @@ function FleetWidget:paintTo(bb, x, y)
         remaining[spec[1]] = spec[2] - math.min(spec[2], found[spec[1]] or 0)
     end
     bb:paintRect(x, y, self.w, self.h, C_BG)
+    local t = require("game_display").lineWidth(1)  -- Display setting
     local seen = {}
     for ri, row in ipairs(self.rows) do
         local rx = x + math.floor((self.w - rowWidth(row, u)) / 2)
@@ -296,16 +303,16 @@ function FleetWidget:paintTo(bb, x, y)
             local sw = len * u
             if done then
                 bb:paintRect(rx, ry, sw, u, Blitbuffer.COLOR_GRAY_D)
-                bb:paintBorder(rx, ry, sw, u, 1, Blitbuffer.COLOR_GRAY_9)
+                bb:paintBorder(rx, ry, sw, u, t, Blitbuffer.COLOR_GRAY_9)
                 for k = 1, len - 1 do
-                    drawLine(bb, rx + k * u, ry, 1, u, Blitbuffer.COLOR_GRAY_9)
+                    drawLine(bb, rx + k * u, ry, t, u, Blitbuffer.COLOR_GRAY_9)
                 end
                 drawLine(bb, rx, ry + math.floor(u / 2), sw, math.max(1, math.floor(u / 8)), C_FG)
             else
                 bb:paintRect(rx, ry, sw, u, C_FG)
                 -- Seams between the blocks, so lengths can be counted.
                 for k = 1, len - 1 do
-                    drawLine(bb, rx + k * u, ry + 2, 1, u - 4, C_BG)
+                    drawLine(bb, rx + k * u, ry + 2, t, u - 4, C_BG)
                 end
             end
             rx = rx + sw + u
